@@ -344,7 +344,7 @@ def evaluate_race_spacing(race_ids: list[str]) -> dict[str, Any]:
 
     pairs: list[RaceSpacingPair] = []
     has_issue = False
-    for first, second in zip(ordered, ordered[1:], strict=True):
+    for first, second in zip(ordered[:-1], ordered[1:], strict=True):
         days_between = (second.race_date - first.race_date).days
         min_recovery = MIN_RECOVERY_DAYS_BY_TIER[first.distance_tier]
         rebuild_buffer = REBUILD_BUFFER_DAYS_BY_TIER[second.distance_tier]
