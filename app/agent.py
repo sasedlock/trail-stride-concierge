@@ -29,6 +29,7 @@ import os
 
 from google.adk.agents import Agent
 from google.adk.apps import App
+from google.adk.apps.app import EventsCompactionConfig
 from google.adk.models import Gemini
 from google.adk.tools import FunctionTool
 from google.genai import types
@@ -38,6 +39,7 @@ from app.guardrails import (
     safety_before_model_callback,
     validate_tool_args_before_tool_callback,
 )
+from app.memory import schedule_async_memory_after_agent_callback
 from app.observability import (
     configure_structured_logging,
     make_after_model_callback,
@@ -233,9 +235,14 @@ root_agent = Agent(
     after_model_callback=_AFTER_MODEL,
     before_tool_callback=_BEFORE_TOOL,
     after_tool_callback=_AFTER_TOOL,
+    after_agent_callback=schedule_async_memory_after_agent_callback,
 )
 
 app = App(
     root_agent=root_agent,
     name="app",
+    events_compaction_config=EventsCompactionConfig(
+        compaction_interval=4,
+        overlap_size=1,
+    ),
 )
