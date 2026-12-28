@@ -38,16 +38,25 @@ from app.guardrails import (
     safety_before_model_callback,
     validate_tool_args_before_tool_callback,
 )
+from app.observability import (
+    configure_structured_logging,
+    make_after_model_callback,
+    make_before_model_callback,
+    make_before_tool_callback,
+    observed_after_tool_callback,
+)
 from app.tools import (
     calculate_training_block_schedule,
     confirm_and_lock_race_schedule,
+    estimate_race_fueling_plan,
     evaluate_race_spacing,
     recommend_race_gear_checklist,
     search_race_travel_and_lodging,
     search_trail_races_by_region,
     validate_race_progression_ladder,
-    estimate_race_fueling_plan,
 )
+
+configure_structured_logging()
 
 # Kept exported as MODEL so existing references and manifest checks stay aligned.
 FAST_MODEL = os.getenv("FAST_MODEL", "gemini-4-hydrogen")
@@ -55,6 +64,11 @@ PLANNING_MODEL = os.getenv("PLANNING_MODEL", "gemini-4-carbon")
 MODEL = FAST_MODEL
 
 _RETRY = types.HttpRetryOptions(attempts=3)
+
+_BEFORE_MODEL = make_before_model_callback(safety_before_model_callback)
+_AFTER_MODEL = make_after_model_callback(policy_after_model_callback)
+_BEFORE_TOOL = make_before_tool_callback(validate_tool_args_before_tool_callback)
+_AFTER_TOOL = observed_after_tool_callback
 
 
 def _gemini(model_name: str) -> Gemini:
@@ -91,9 +105,10 @@ Rules:
         search_race_travel_and_lodging,
         recommend_race_gear_checklist,
     ],
-    before_model_callback=safety_before_model_callback,
-    after_model_callback=policy_after_model_callback,
-    before_tool_callback=validate_tool_args_before_tool_callback,
+    before_model_callback=_BEFORE_MODEL,
+    after_model_callback=_AFTER_MODEL,
+    before_tool_callback=_BEFORE_TOOL,
+    after_tool_callback=_AFTER_TOOL,
 )
 
 training_periodization_agent = Agent(
@@ -128,9 +143,10 @@ Rules:
         calculate_training_block_schedule,
         estimate_race_fueling_plan,
     ],
-    before_model_callback=safety_before_model_callback,
-    after_model_callback=policy_after_model_callback,
-    before_tool_callback=validate_tool_args_before_tool_callback,
+    before_model_callback=_BEFORE_MODEL,
+    after_model_callback=_AFTER_MODEL,
+    before_tool_callback=_BEFORE_TOOL,
+    after_tool_callback=_AFTER_TOOL,
 )
 
 safety_critic_agent = Agent(
@@ -160,9 +176,10 @@ Your job is to stress-test a proposed race schedule calmly and candidly:
         validate_race_progression_ladder,
         recommend_race_gear_checklist,
     ],
-    before_model_callback=safety_before_model_callback,
-    after_model_callback=policy_after_model_callback,
-    before_tool_callback=validate_tool_args_before_tool_callback,
+    before_model_callback=_BEFORE_MODEL,
+    after_model_callback=_AFTER_MODEL,
+    before_tool_callback=_BEFORE_TOOL,
+    after_tool_callback=_AFTER_TOOL,
 )
 
 # Human-in-the-loop gate: ADK pauses execution for explicit approval before
@@ -212,9 +229,10 @@ root_agent = Agent(
         safety_critic_agent,
     ],
     tools=[lock_schedule_hitl_tool],
-    before_model_callback=safety_before_model_callback,
-    after_model_callback=policy_after_model_callback,
-    before_tool_callback=validate_tool_args_before_tool_callback,
+    before_model_callback=_BEFORE_MODEL,
+    after_model_callback=_AFTER_MODEL,
+    before_tool_callback=_BEFORE_TOOL,
+    after_tool_callback=_AFTER_TOOL,
 )
 
 app = App(

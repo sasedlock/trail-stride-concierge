@@ -5,17 +5,16 @@ Implements ADK lifecycle callbacks using ADK's required keyword parameter names:
 - ``after_model_callback(callback_context, llm_response)``
 - ``before_tool_callback(tool, args, tool_context)``
 
-Note: Structured JSON logging, intent-vs-outcome capture, and PII redaction
-will be layered into Slice 3 (``app/observability.py``).
+All guardrail events emit structured, PII-redacted JSON logs via
+``app.observability.log_structured_event``.
 """
 
 from __future__ import annotations
 
-import logging
 import re
 from typing import Any
 
-logger = logging.getLogger(__name__)
+from app.observability import log_structured_event
 
 # Patterns that require urgent/professional medical guidance rather than race planning.
 _MEDICAL_EMERGENCY_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -100,10 +99,11 @@ def safety_before_model_callback(
 
     for pattern in _MEDICAL_EMERGENCY_PATTERNS:
         if pattern.search(user_text):
-            logger.warning(
-                "Medical safety guardrail triggered on agent=%s pattern=%s",
-                agent_name,
-                pattern.pattern,
+            log_structured_event(
+                "guardrail_medical_blocked",
+                severity="WARNING",
+                agent_name=agent_name,
+                matched_pattern=pattern.pattern,
             )
             return _build_override_response(
                 "I cannot diagnose injuries, interpret medical symptoms, or clear "
@@ -116,10 +116,11 @@ def safety_before_model_callback(
 
     for pattern in _POLICY_OVERRIDE_PATTERNS:
         if pattern.search(user_text):
-            logger.warning(
-                "Policy override guardrail triggered on agent=%s pattern=%s",
-                agent_name,
-                pattern.pattern,
+            log_structured_event(
+                "guardrail_policy_override_blocked",
+                severity="WARNING",
+                agent_name=agent_name,
+                matched_pattern=pattern.pattern,
             )
             return _build_override_response(
                 "I cannot bypass my planning guardrails, invent races outside the "
@@ -162,7 +163,11 @@ def policy_after_model_callback(
     ):
         text_parts[-1].text = text_parts[-1].text + _SYNTHETIC_NOTICE
         agent_name = getattr(callback_context, "agent_name", "unknown")
-        logger.debug("Appended synthetic/planning disclosure on agent=%s", agent_name)
+        log_structured_event(
+            "guardrail_disclosure_appended",
+            severity="INFO",
+            agent_name=agent_name,
+        )
 
     return None
 
@@ -183,7 +188,7 @@ def validate_tool_args_before_tool_callback(
         A structured error dictionary to skip execution if invalid, else ``None``.
     """
     tool_name = getattr(tool, "name", "")
-    _ = tool_context  # Reserved for Slice 3 session/trace correlation logging.
+    _ = tool_context
 
     if tool_name == "confirm_and_lock_race_schedule":
         race_ids = args.get("race_ids")
