@@ -245,3 +245,165 @@ class ProgressionValidationReport(BaseModel):
     prep_races_before_goal: list[PrepRaceSummary]
     issues: list[ProgressionIssue]
     summary: str
+
+
+LodgingTier = Literal["budget", "mid", "upscale"]
+SweatProfile = Literal["light", "moderate", "heavy"]
+TrainingPhase = Literal["base", "build", "cutback", "peak", "taper", "race_week"]
+
+
+class LodgingOption(BaseModel):
+    """Synthetic runner-friendly lodging option near a race start."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    tier: LodgingTier
+    nightly_rate_usd: int = Field(..., gt=0)
+    distance_to_start_miles: float = Field(..., ge=0)
+    early_breakfast: bool
+    late_checkout: bool
+    parking_notes: str
+
+
+class LogisticsCatalog(BaseModel):
+    """Top-level wrapper for ``app/data/synthetic_logistics.json``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: str
+    data_source: Literal["synthetic"]
+    disclaimer: str
+    units: dict[str, str]
+    state_centers: dict[str, list[float]]
+    lodging_by_race: dict[str, list[LodgingOption]]
+
+
+class TrainingBlockWeek(BaseModel):
+    """One week in a deterministic training/taper plan."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    week_number: int = Field(..., ge=1)
+    week_start_date: date
+    phase: TrainingPhase
+    target_weekly_miles: float = Field(..., gt=0)
+    long_run_miles: float = Field(..., gt=0)
+    focus: str
+
+
+class TrainingBlockPlan(BaseModel):
+    """Validated response for ``calculate_training_block_schedule``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["ok", "compressed_timeline"]
+    race_id: str
+    race_name: str
+    race_date: date
+    distance_label: str
+    start_date: date
+    total_weeks: int = Field(..., ge=1)
+    recommended_min_weeks: int = Field(..., ge=1)
+    taper_weeks: int = Field(..., ge=1)
+    post_race_recovery_days: int = Field(..., ge=1)
+    current_weekly_miles: float = Field(..., gt=0)
+    peak_weekly_miles: float = Field(..., gt=0)
+    peak_long_run_miles: float = Field(..., gt=0)
+    weeks: list[TrainingBlockWeek]
+    warnings: list[str]
+    disclaimer: str
+
+
+class RaceFuelingPlan(BaseModel):
+    """Validated response for ``estimate_race_fueling_plan`` (hybrid US units)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["ok"] = "ok"
+    data_source: Literal["synthetic"] = "synthetic"
+    race_id: str
+    race_name: str
+    distance_label: str
+    distance_miles: float = Field(..., gt=0)
+    elevation_gain_ft: int = Field(..., ge=0)
+    estimated_hours: float = Field(..., gt=0)
+    expected_high_f: int
+    sweat_profile: SweatProfile
+    carbs_g_per_hour_range: str
+    total_carbs_g_range: str
+    fluids_oz_per_hour_range: str
+    total_fluids_oz_range: str
+    sodium_mg_per_hour_range: str
+    total_sodium_mg_range: str
+    assumptions: list[str]
+    rehearsal_note: str
+
+
+class RaceTravelAndLodgingPlan(BaseModel):
+    """Validated response for ``search_race_travel_and_lodging``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["ok", "no_matching_tier"]
+    data_source: Literal["synthetic"] = "synthetic"
+    race_id: str
+    race_name: str
+    race_state: str
+    race_city: str
+    race_date: date
+    start_time_local: str
+    origin_state: str
+    estimated_road_miles: int = Field(..., ge=0)
+    estimated_drive_hours: float = Field(..., ge=0)
+    recommended_mode: Literal["drive", "fly"]
+    nearest_airport_code: str
+    recommended_nights: Literal["optional_night_before", "night_before", "night_before_and_after"]
+    travel_fatigue_note: str
+    lodging_options: list[LodgingOption]
+    recovery_hint: str | None = None
+
+
+class GearChecklistItem(BaseModel):
+    """Single item in a race gear checklist."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item: str
+    category: Literal["mandatory", "seasonal_weather", "distance_safety"]
+    reason: str
+
+
+class RaceGearChecklist(BaseModel):
+    """Validated response for ``recommend_race_gear_checklist``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["ok"] = "ok"
+    data_source: Literal["synthetic"] = "synthetic"
+    race_id: str
+    race_name: str
+    season: Season
+    distance_label: str
+    forecast_low_f: int
+    forecast_high_f: int
+    wet_conditions: bool
+    items: list[GearChecklistItem]
+    packing_note: str
+
+
+class ScheduleLockResult(BaseModel):
+    """Validated response for HITL-gated ``confirm_and_lock_race_schedule``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["confirmation_required", "blocked_by_safety_checks", "locked"]
+    goal_race_id: str
+    ordered_race_ids: list[str]
+    runner_confirmed: bool
+    confirmation_token: str | None = None
+    blocking_issues: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    summary: str
+    next_step: str
+
